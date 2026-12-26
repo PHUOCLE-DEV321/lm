@@ -172,6 +172,7 @@
 
   <script>
     const API_STORAGE_KEY = "rust_ytdl_api_base";
+    const DEFAULT_REMOTE_API_BASE = "https://lm-p4gn.onrender.com";
     const apiBaseInput = document.getElementById("api-base");
     const saveApiBtn = document.getElementById("save-api");
     const toggleApiBtn = document.getElementById("toggle-api");
@@ -179,14 +180,16 @@
     const serverDotEl = document.getElementById("server-dot");
     const serverTextEl = document.getElementById("server-text");
 
-    const isLocalHost = ["127.0.0.1", "localhost", "::1"].includes(location.hostname);
-    const isStaticHost = location.protocol === "file:" || location.hostname.endsWith(".github.io") || (!isLocalHost && location.protocol === "https:");
+    const isStaticHost = location.protocol === "file:" || location.hostname.endsWith(".github.io");
 
     function normalizeApiBase(raw) {
       return (raw || "").trim().replace(/\/+$/, "");
     }
 
-    let apiBase = normalizeApiBase(localStorage.getItem(API_STORAGE_KEY) || "");
+    const savedApi = localStorage.getItem(API_STORAGE_KEY);
+    let apiBase = savedApi !== null
+      ? normalizeApiBase(savedApi)
+      : (isStaticHost ? DEFAULT_REMOTE_API_BASE : "");
     const queryApi = new URLSearchParams(location.search).get("api");
     if (queryApi !== null) {
       apiBase = normalizeApiBase(queryApi);
@@ -211,11 +214,11 @@
         return false;
       }
       serverDotEl.className = "dot";
-      const label = apiBase || "máy hiện tại (local)";
-      serverTextEl.textContent = `Đang kiểm tra backend: ${label}...`;
+      const label = apiBase || location.origin || "máy hiện tại (local)";
+      serverTextEl.textContent = `Đang kiểm tra / đánh thức backend: ${label}...`;
 
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
+      const timer = setTimeout(() => controller.abort(), 30000);
       try {
         const res = await fetch(apiUrl("/api/health"), { signal: controller.signal });
         const data = await res.json();
