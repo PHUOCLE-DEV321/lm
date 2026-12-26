@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rust Media Downloader</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); display: grid; place-items: center; padding: 24px; }
+    .box { width: 100%; max-width: 720px; background: var(--card); padding: 24px; border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.35); }
+    h1 { margin: 0 0 12px; font-size: 22px; }
+    .server-bar { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 8px 12px; margin-bottom: 14px; font-size: 13px; }
+    .server-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .server-info { display: flex; align-items: center; gap: 8px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dot { width: 8px; height: 8px; border-radius: 999px; background: #64748b; flex: 0 0 auto; }
+    .dot.ok { background: #10b981; }
+    .dot.err { background: #f87171; }
+    .server-toggle { padding: 5px 10px; font-size: 12px; background: #1e293b; color: #cbd5e1; border: 1px solid #334155; border-radius: 6px; cursor: pointer; flex: 0 0 auto; }
+    .server-toggle:hover { color: var(--text); border-color: #475569; }
+    .server-form { display: none; gap: 8px; margin-top: 8px; }
+    .server-form.open { display: flex; }
+    .server-form input { padding: 8px 10px; font-size: 13px; }
+    .server-form button { padding: 8px 12px; font-size: 13px; white-space: nowrap; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid #334155; padding-bottom: 12px; }
+    .tab-btn { background: #0f172a; color: var(--muted); border: 1px solid #334155; padding: 8px 14px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: .15s; }
+    .tab-btn:hover { color: var(--text); border-color: #475569; }
+    .tab-btn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .scan-opts { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 10px; font-size: 13px; color: var(--muted); }
+    .scan-opts label { display: flex; align-items: center; gap: 6px; }
+    .scan-opts select { padding: 5px 8px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: var(--text); font-size: 13px; }
+    .scan-opts input[type="checkbox"] { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+    .mp4-src { font-size: 11px; color: #7dd3fc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .mp4-btns { display: flex; gap: 6px; flex: 0 0 auto; align-items: center; }
+    .copy-btn { background: #1e293b; color: #cbd5e1; border: 1px solid #475569; }
+    .copy-btn:hover { background: #334155; color: var(--text); }
+    .scan-header { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .scan-meta { font-size: 13px; color: var(--muted); }
+    .scan-meta strong { color: var(--text); }
+    .scan-controls { display: flex; gap: 12px; align-items: center; }
+    .check-all { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); cursor: pointer; user-select: none; }
+    .btn-sm { padding: 8px 12px; font-size: 13px; }
+    .mp4-list { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+    .mp4-item { display: flex; align-items: center; gap: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 10px 12px; }
+    .mp4-item input[type="checkbox"] { flex: 0 0 auto; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+    .mp4-info { flex: 1; min-width: 0; }
+    .mp4-top { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; flex-wrap: wrap; }
+    .mp4-name { font-size: 14px; font-weight: 600; color: var(--text); word-break: break-all; }
+    .mp4-size { font-size: 12px; color: #bae6fd; background: #0c4a6e; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+    .mp4-size.unknown { color: var(--muted); background: #1e293b; }
+    .mp4-badge { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+    .mp4-badge.hls { color: #ede9fe; background: #6d28d9; }
+    .mp4-badge.dash { color: #e0f2fe; background: #0369a1; }
+    .mp4-badge.ad { color: #fee2e2; background: #991b1b; }
+    .mp4-badge.small { color: #cbd5e1; background: #334155; }
+    .mp4-url { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .empty-msg { font-size: 14px; color: var(--muted); background: #0f172a; border: 1px dashed #334155; border-radius: 8px; padding: 16px; line-height: 1.45; }
+    .row { display: flex; gap: 10px; }
+    input { flex: 1; padding: 12px 14px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: var(--text); font-size: 15px; }
+    button { padding: 12px 18px; border: none; border-radius: 8px; background: var(--accent); color: #0f172a; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+    .status { margin-top: 12px; font-size: 14px; color: var(--muted); min-height: 20px; }
+    .error { color: #f87171; }
+    .result { margin-top: 20px; display: none; border-top: 1px solid #334155; padding-top: 18px; }
+    .meta { display: flex; gap: 14px; align-items: center; }
+    .meta img { width: 150px; border-radius: 8px; object-fit: cover; background: #0f172a; }
+    .meta h2 { margin: 0 0 6px; font-size: 16px; line-height: 1.35; }
+    .meta p { margin: 0; font-size: 13px; color: var(--muted); }
+    .actions { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 10px; }
+    .dl-btn { text-decoration: none; padding: 9px 14px; border-radius: 8px; background: #334155; color: var(--text); font-size: 14px; font-weight: 500; transition: .15s; }
+    .dl-btn:hover { background: var(--accent); color: #0f172a; }
+    .dl-btn.mp3 { background: #065f46; }
+    .dl-btn.mp3:hover { background: #10b981; color: #052e16; }
+    .dl-btn.uhd { background: #6d28d9; }
+    .dl-btn.uhd:hover { background: #a78bfa; color: #1e1b4b; }
+    .dl-btn.qhd { background: #0369a1; }
+    .dl-btn.qhd:hover { background: #38bdf8; color: #082f49; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Rust Media Downloader</h1>
+    <div class="server-bar">
+      <div class="server-head">
+        <div class="server-info">
+          <span id="server-dot" class="dot"></span>
+          <span id="server-text">Đang kiểm tra kết nối backend...</span>
+        </div>
+        <button id="toggle-api" class="server-toggle" type="button">Đổi Backend</button>
+      </div>
+      <div id="server-form" class="server-form">
+        <input id="api-base" type="url" placeholder="URL Backend (để trống = cùng server, vd: https://xxx.trycloudflare.com)" />
+        <button id="save-api" type="button">Lưu &amp; Kiểm tra</button>
+      </div>
+    </div>
+    <div class="tabs">
+      <button id="tab-ytdlp" class="tab-btn active" type="button">Tải Video / MP3 (yt-dlp)</button>
+      <button id="tab-scan" class="tab-btn" type="button">Quét Web tìm MP4</button>
+    </div>
+
+    <div id="panel-ytdlp" class="panel active">
+      <div class="row">
+        <input id="url" type="url" placeholder="Dán link video vào đây..." />
+        <button id="analyze">Phân tích</button>
+      </div>
+      <div id="status" class="status"></div>
+
+      <div id="result" class="result">
+        <div class="meta">
+          <img id="thumb" alt="thumbnail" />
+          <div>
+            <h2 id="title"></h2>
+            <p id="sub"></p>
+          </div>
+        </div>
+        <div id="actions" class="actions"></div>
+      </div>
+    </div>
+
+    <div id="panel-scan" class="panel">
+      <div class="row">
+        <input id="scan-url" type="url" placeholder="Dán link trang web cần quét tệp MP4..." />
+        <button id="scan-btn">Quét MP4</button>
+      </div>
+      <div class="scan-opts">
+        <label>
+          Độ sâu:
+          <select id="scan-depth">
+            <option value="0">0 - Chỉ trang này</option>
+            <option value="1">1 cấp</option>
+            <option value="2" selected>2 cấp - Mặc định</option>
+            <option value="3">3 cấp - Sâu</option>
+          </select>
+        </label>
+        <label>
+          Số trang tối đa:
+          <select id="scan-max-pages">
+            <option value="10">10</option>
+            <option value="25" selected>25</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+          </select>
+        </label>
+        <label style="cursor:pointer;">
+          <input id="scan-ajax" type="checkbox" checked />
+          AJAX + CDP Sniffer (chạy JS &amp; chặn quảng cáo)
+        </label>
+        <label style="cursor:pointer;">
+          <input id="scan-hide-ads" type="checkbox" checked />
+          Ẩn quảng cáo &amp; clip nhỏ (&lt; 1 MB)
+        </label>
+      </div>
+      <div id="scan-status" class="status"></div>
+
+      <div id="scan-result" class="result">
+        <div class="scan-header">
+          <div id="scan-meta" class="scan-meta"></div>
+          <div id="scan-controls" class="scan-controls">
+            <label class="check-all">
+              <input id="scan-select-all" type="checkbox" />
+              Chọn tất cả
+            </label>
+            <button id="scan-dl-selected" class="btn-sm" type="button" disabled>Tải đã chọn (0)</button>
+          </div>
+        </div>
+        <div id="scan-list" class="mp4-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_STORAGE_KEY = "rust_ytdl_api_base";
+    const apiBaseInput = document.getElementById("api-base");
+    const saveApiBtn = document.getElementById("save-api");
+    const toggleApiBtn = document.getElementById("toggle-api");
+    const serverFormEl = document.getElementById("server-form");
+    const serverDotEl = document.getElementById("server-dot");
+    const serverTextEl = document.getElementById("server-text");
+
+    const isLocalHost = ["127.0.0.1", "localhost", "::1"].includes(location.hostname);
+    const isStaticHost = location.protocol === "file:" || location.hostname.endsWith(".github.io") || (!isLocalHost && location.protocol === "https:");
+
+    function normalizeApiBase(raw) {
+      return (raw || "").trim().replace(/\/+$/, "");
+    }
+
+    let apiBase = normalizeApiBase(localStorage.getItem(API_STORAGE_KEY) || "");
+    const queryApi = new URLSearchParams(location.search).get("api");
+    if (queryApi !== null) {
+      apiBase = normalizeApiBase(queryApi);
+      if (apiBase) localStorage.setItem(API_STORAGE_KEY, apiBase);
+      else localStorage.removeItem(API_STORAGE_KEY);
+    }
+    apiBaseInput.value = apiBase;
+
+    function apiUrl(path) {
+      return apiBase ? `${apiBase}${path}` : path;
+    }
+
+    function needsBackendConfig() {
+      return isStaticHost && !apiBase;
+    }
+
+    async function checkBackendHealth() {
+      if (needsBackendConfig()) {
+        serverDotEl.className = "dot err";
+        serverTextEl.textContent = "Chưa cấu hình Backend (cần URL server Rust để tải/quét)";
+        serverFormEl.classList.add("open");
+        return false;
+      }
+      serverDotEl.className = "dot";
+      const label = apiBase || "máy hiện tại (local)";
+      serverTextEl.textContent = `Đang kiểm tra backend: ${label}...`;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      try {
+        const res = await fetch(apiUrl("/api/health"), { signal: controller.signal });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error("Backend không hợp lệ");
+        serverDotEl.className = "dot ok";
+        serverTextEl.textContent = `Backend sẵn sàng: ${label} (v${data.version || "?"})`;
+        return true;
+      } catch {
+        serverDotEl.className = "dot err";
+        serverTextEl.textContent = `Không kết nối được Backend: ${label}`;
+        if (isStaticHost) serverFormEl.classList.add("open");
+        return false;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    toggleApiBtn.addEventListener("click", () => {
+      serverFormEl.classList.toggle("open");
+    });
+
+    saveApiBtn.addEventListener("click", async () => {
+      apiBase = normalizeApiBase(apiBaseInput.value);
+      apiBaseInput.value = apiBase;
+      if (apiBase) localStorage.setItem(API_STORAGE_KEY, apiBase);
+      else localStorage.removeItem(API_STORAGE_KEY);
+      await checkBackendHealth();
+    });
+
+    apiBaseInput.addEventListener("keydown", e => {
+      if (e.key === "Enter") saveApiBtn.click();
+    });
+
+    if (needsBackendConfig()) serverFormEl.classList.add("open");
+    checkBackendHealth();
+
+    const urlInput = document.getElementById("url");
+    const analyzeBtn = document.getElementById("analyze");
+    const statusEl = document.getElementById("status");
+    const resultEl = document.getElementById("result");
+    const actionsEl = document.getElementById("actions");
+
+    function formatDuration(sec) {
+      if (!sec) return "";
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      const pad = n => String(n).padStart(2, "0");
+      return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+    }
+
+    function qualityLabel(q) {
+      if (q >= 4320) return "8K (4320p)";
+      if (q >= 2160) return "4K (2160p)";
+      if (q >= 1440) return "2K (1440p)";
+      return `${q}p`;
+    }
+
+    async function analyze() {
+      const url = urlInput.value.trim();
+      if (!url) return;
+
+      if (needsBackendConfig()) {
+        serverFormEl.classList.add("open");
+        statusEl.className = "status error";
+        statusEl.textContent = "Bạn đang mở giao diện tĩnh (GitHub Pages). Hãy nhập URL Backend ở thanh phía trên trước (vd: https://xxx.trycloudflare.com hoặc http://127.0.0.1:3000).";
+        return;
+      }
+
+      analyzeBtn.disabled = true;
+      resultEl.style.display = "none";
+      statusEl.className = "status";
+      statusEl.textContent = "Đang lấy thông tin video...";
+
+      try {
+        const res = await fetch(apiUrl("/api/info"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Không phân tích được link.");
+
+        document.getElementById("title").textContent = data.title;
+        document.getElementById("sub").textContent =
+          `${data.uploader}${data.duration ? " • " + formatDuration(data.duration) : ""}`;
+        document.getElementById("thumb").src = data.thumbnail || "";
+
+        actionsEl.innerHTML = "";
+        const encUrl = encodeURIComponent(url);
+        const encTitle = encodeURIComponent(data.title);
+
+        const mp3Link = document.createElement("a");
+        mp3Link.className = "dl-btn mp3";
+        mp3Link.textContent = "Tải MP3 (Audio)";
+        mp3Link.href = apiUrl(`/api/download?url=${encUrl}&mode=mp3&title=${encTitle}`);
+        mp3Link.onclick = () => { statusEl.textContent = "Server đang tách âm thanh và chuyển sang MP3, đợi vài giây..."; };
+        actionsEl.appendChild(mp3Link);
+
+        for (const q of data.qualities) {
+          const label = qualityLabel(q);
+          const a = document.createElement("a");
+          a.className = q >= 2160 ? "dl-btn uhd" : (q >= 1440 ? "dl-btn qhd" : "dl-btn");
+          a.textContent = `Tải MP4 ${label}`;
+          a.href = apiUrl(`/api/download?url=${encUrl}&mode=mp4&quality=${q}&title=${encTitle}`);
+          a.onclick = () => { statusEl.textContent = `Server đang tải và ghép MP4 ${label}, đợi vài giây...`; };
+          actionsEl.appendChild(a);
+        }
+
+        resultEl.style.display = "block";
+        const maxQ = data.qualities[0];
+        statusEl.textContent = maxQ && maxQ < 2160
+          ? `Chọn định dạng để tải (tối đa trên video gốc: ${qualityLabel(maxQ)}):`
+          : "Chọn định dạng để tải:";
+      } catch (err) {
+        statusEl.className = "status error";
+        statusEl.textContent = err.message;
+      } finally {
+        analyzeBtn.disabled = false;
+      }
+    }
+
+    analyzeBtn.addEventListener("click", analyze);
+    urlInput.addEventListener("keydown", e => { if (e.key === "Enter") analyze(); });
+
+    // Tabs
+    const tabYtdlp = document.getElementById("tab-ytdlp");
+    const tabScan = document.getElementById("tab-scan");
+    const panelYtdlp = document.getElementById("panel-ytdlp");
+    const panelScan = document.getElementById("panel-scan");
+
+    function switchTab(mode) {
+      const isYtdlp = mode === "ytdlp";
+      tabYtdlp.classList.toggle("active", isYtdlp);
+      panelYtdlp.classList.toggle("active", isYtdlp);
+      tabScan.classList.toggle("active", !isYtdlp);
+      panelScan.classList.toggle("active", !isYtdlp);
+    }
+
+    tabYtdlp.addEventListener("click", () => switchTab("ytdlp"));
+    tabScan.addEventListener("click", () => switchTab("scan"));
+
+    // MP4 Scanner
+    const scanUrlInput = document.getElementById("scan-url");
+    const scanBtn = document.getElementById("scan-btn");
+    const scanDepthEl = document.getElementById("scan-depth");
+    const scanMaxPagesEl = document.getElementById("scan-max-pages");
+    const scanAjaxEl = document.getElementById("scan-ajax");
+    const scanHideAdsEl = document.getElementById("scan-hide-ads");
+    const scanStatusEl = document.getElementById("scan-status");
+    const scanResultEl = document.getElementById("scan-result");
+    const scanMetaEl = document.getElementById("scan-meta");
+    const scanControlsEl = document.getElementById("scan-controls");
+    const scanSelectAll = document.getElementById("scan-select-all");
+    const scanDlSelected = document.getElementById("scan-dl-selected");
+    const scanListEl = document.getElementById("scan-list");
+
+    let scannedFiles = [];
+    let visibleFiles = [];
+    let scannedPageUrl = "";
+    let lastScanMeta = null;
+    const selectedIndices = new Set();
+
+    function isHiddenByFilter(file) {
+      if (!scanHideAdsEl.checked) return false;
+      if (file.is_ad) return true;
+      if (file.kind !== "hls" && file.kind !== "dash" && file.size != null && file.size < 1024 * 1024) return true;
+      return false;
+    }
+
+    function formatBytes(bytes) {
+      if (bytes === null || bytes === undefined || Number.isNaN(bytes)) return "Không rõ dung lượng";
+      if (bytes < 1024) return `${bytes} B`;
+      const units = ["KB", "MB", "GB", "TB"];
+      let value = bytes / 1024;
+      let i = 0;
+      while (value >= 1024 && i < units.length - 1) {
+        value /= 1024;
+        i++;
+      }
+      return `${value >= 10 ? value.toFixed(1) : value.toFixed(2)} ${units[i]}`;
+    }
+
+    function buildMp4DownloadUrl(file) {
+      const params = new URLSearchParams({
+        url: file.url,
+        referer: file.source_page || scannedPageUrl,
+        filename: file.filename,
+        kind: file.kind || "mp4"
+      });
+      return apiUrl(`/api/download-mp4?${params.toString()}`);
+    }
+
+    function updateSelectionUi() {
+      const count = selectedIndices.size;
+      scanDlSelected.textContent = `Tải đã chọn (${count})`;
+      scanDlSelected.disabled = count === 0;
+      scanSelectAll.checked = visibleFiles.length > 0 && count === visibleFiles.length;
+      scanSelectAll.indeterminate = count > 0 && count < visibleFiles.length;
+    }
+
+    function renderScanList() {
+      selectedIndices.clear();
+      scanListEl.innerHTML = "";
+      visibleFiles = scannedFiles.filter(f => !isHiddenByFilter(f));
+      const hiddenCount = scannedFiles.length - visibleFiles.length;
+
+      if (lastScanMeta) {
+        scanMetaEl.innerHTML = "";
+        const titleStrong = document.createElement("strong");
+        titleStrong.textContent = lastScanMeta.page_title || scannedPageUrl;
+        scanMetaEl.appendChild(titleStrong);
+        const iframeText = lastScanMeta.iframes_scanned ? `, ${lastScanMeta.iframes_scanned} iframe` : "";
+        const ajaxText = lastScanMeta.ajax_used ? " (CDP + OOPIF)" : "";
+        const ytdlpText = lastScanMeta.ytdlp_used ? " + yt-dlp" : "";
+        const hiddenText = hiddenCount > 0 ? ` (đã ẩn ${hiddenCount} qc/clip nhỏ)` : "";
+        scanMetaEl.appendChild(
+          document.createTextNode(
+            ` • Đã quét ${lastScanMeta.pages_scanned || 1} trang${iframeText}${ajaxText}${ytdlpText} • Hiện ${visibleFiles.length}/${scannedFiles.length} video${hiddenText}`
+          )
+        );
+      }
+
+      if (scannedFiles.length === 0) {
+        scanControlsEl.style.display = "none";
+        const empty = document.createElement("div");
+        empty.className = "empty-msg";
+        empty.textContent = "Không tìm thấy liên kết .mp4 / .m3u8 nào trên trang này (trang có thể dùng DRM hoặc chặn bot Cloudflare — thử chuyển sang tab yt-dlp).";
+        scanListEl.appendChild(empty);
+        scanStatusEl.textContent = "Quét hoàn tất.";
+      } else if (visibleFiles.length === 0) {
+        scanControlsEl.style.display = "none";
+        const empty = document.createElement("div");
+        empty.className = "empty-msg";
+        empty.textContent = `Chỉ tìm thấy ${hiddenCount} clip quảng cáo/nhỏ (< 1 MB) và đang được ẩn. Bỏ tick 'Ẩn quảng cáo & clip nhỏ' để xem.`;
+        scanListEl.appendChild(empty);
+        scanStatusEl.textContent = "Đã ẩn các clip quảng cáo/nhỏ.";
+      } else {
+        scanControlsEl.style.display = "flex";
+        visibleFiles.forEach((file, idx) => {
+          const item = document.createElement("div");
+          item.className = "mp4-item";
+
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.addEventListener("change", () => {
+            if (cb.checked) selectedIndices.add(idx);
+            else selectedIndices.delete(idx);
+            updateSelectionUi();
+          });
+
+          const info = document.createElement("div");
+          info.className = "mp4-info";
+
+          const top = document.createElement("div");
+          top.className = "mp4-top";
+
+          const name = document.createElement("span");
+          name.className = "mp4-name";
+          name.textContent = file.filename;
+          top.appendChild(name);
+
+          if (file.kind === "hls") {
+            const hlsBadge = document.createElement("span");
+            hlsBadge.className = "mp4-badge hls";
+            hlsBadge.textContent = "HLS → MP4";
+            top.appendChild(hlsBadge);
+          } else if (file.kind === "dash") {
+            const dashBadge = document.createElement("span");
+            dashBadge.className = "mp4-badge dash";
+            dashBadge.textContent = "DASH → MP4";
+            top.appendChild(dashBadge);
+          } else {
+            const size = document.createElement("span");
+            size.className = file.size == null ? "mp4-size unknown" : "mp4-size";
+            size.textContent = formatBytes(file.size);
+            top.appendChild(size);
+          }
+
+          if (file.is_ad) {
+            const adBadge = document.createElement("span");
+            adBadge.className = "mp4-badge ad";
+            adBadge.textContent = "Quảng cáo";
+            top.appendChild(adBadge);
+          } else if (file.kind !== "hls" && file.kind !== "dash" && file.size != null && file.size < 1024 * 1024) {
+            const smallBadge = document.createElement("span");
+            smallBadge.className = "mp4-badge small";
+            smallBadge.textContent = "Clip nhỏ";
+            top.appendChild(smallBadge);
+          }
+
+          const urlLine = document.createElement("div");
+          urlLine.className = "mp4-url";
+          urlLine.textContent = file.url;
+          urlLine.title = file.url;
+
+          info.appendChild(top);
+          info.appendChild(urlLine);
+
+          if (file.source_page && file.source_page !== scannedPageUrl) {
+            const srcLine = document.createElement("div");
+            srcLine.className = "mp4-src";
+            srcLine.textContent = `Nguồn: ${file.source_page}`;
+            srcLine.title = file.source_page;
+            info.appendChild(srcLine);
+          }
+
+          const btns = document.createElement("div");
+          btns.className = "mp4-btns";
+
+          const copyBtn = document.createElement("button");
+          copyBtn.type = "button";
+          copyBtn.className = "dl-btn btn-sm copy-btn";
+          copyBtn.textContent = "Copy";
+          copyBtn.onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(file.url);
+              copyBtn.textContent = "Đã copy";
+              setTimeout(() => { copyBtn.textContent = "Copy"; }, 1500);
+            } catch {
+              scanStatusEl.className = "status error";
+              scanStatusEl.textContent = "Không copy được vào clipboard.";
+            }
+          };
+
+          const dl = document.createElement("a");
+          dl.className = "dl-btn btn-sm";
+          dl.textContent = "Tải";
+          dl.href = buildMp4DownloadUrl(file);
+          dl.setAttribute("download", file.filename);
+          dl.onclick = () => {
+            scanStatusEl.className = "status";
+            scanStatusEl.textContent = (file.kind === "hls" || file.kind === "dash")
+              ? `Server đang ghép luồng stream thành MP4: ${file.filename}...`
+              : `Đang bắt đầu tải ${file.filename}...`;
+          };
+
+          btns.appendChild(copyBtn);
+          btns.appendChild(dl);
+
+          item.appendChild(cb);
+          item.appendChild(info);
+          item.appendChild(btns);
+          scanListEl.appendChild(item);
+        });
+        scanStatusEl.textContent = "Đã ưu tiên video thật (dung lượng lớn / HLS) lên đầu. Chọn video muốn tải:";
+      }
+
+      scanResultEl.style.display = "block";
+      updateSelectionUi();
+    }
+
+    async function scanMp4() {
+      const url = scanUrlInput.value.trim();
+      if (!url) return;
+
+      if (needsBackendConfig()) {
+        serverFormEl.classList.add("open");
+        scanStatusEl.className = "status error";
+        scanStatusEl.textContent = "Bạn đang mở giao diện tĩnh (GitHub Pages). Hãy nhập URL Backend ở thanh phía trên trước (vd: https://xxx.trycloudflare.com hoặc http://127.0.0.1:3000).";
+        return;
+      }
+
+      const maxDepth = Number(scanDepthEl.value);
+      const maxPages = Number(scanMaxPagesEl.value);
+      const ajaxMode = scanAjaxEl.checked;
+
+      scanBtn.disabled = true;
+      scanResultEl.style.display = "none";
+      scanStatusEl.className = "status";
+      scanStatusEl.textContent = `Spider đang quét tối đa ${maxPages} trang (độ sâu ${maxDepth}${ajaxMode ? ", CDP Sniffer + chặn QC" : ""})...`;
+      scannedFiles = [];
+      visibleFiles = [];
+      scannedPageUrl = "";
+      lastScanMeta = null;
+      selectedIndices.clear();
+      scanListEl.innerHTML = "";
+      updateSelectionUi();
+
+      try {
+        const res = await fetch(apiUrl("/api/scan-mp4"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            url,
+            max_depth: maxDepth,
+            max_pages: maxPages,
+            ajax_mode: ajaxMode
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Không quét được trang web.");
+
+        scannedFiles = data.files || [];
+        scannedPageUrl = data.page_url || url;
+        lastScanMeta = {
+          page_title: data.page_title,
+          pages_scanned: data.pages_scanned,
+          iframes_scanned: data.iframes_scanned,
+          ajax_used: data.ajax_used,
+          ytdlp_used: data.ytdlp_used
+        };
+
+        renderScanList();
+      } catch (err) {
+        scanStatusEl.className = "status error";
+        scanStatusEl.textContent = err.message;
+      } finally {
+        scanBtn.disabled = false;
+      }
+    }
+
+    scanHideAdsEl.addEventListener("change", () => {
+      if (lastScanMeta) renderScanList();
+    });
+
+    scanSelectAll.addEventListener("change", () => {
+      const check = scanSelectAll.checked;
+      selectedIndices.clear();
+      const boxes = scanListEl.querySelectorAll('input[type="checkbox"]');
+      boxes.forEach((cb, idx) => {
+        cb.checked = check;
+        if (check) selectedIndices.add(idx);
+      });
+      updateSelectionUi();
+    });
+
+    scanDlSelected.addEventListener("click", async () => {
+      const list = Array.from(selectedIndices).sort((a, b) => a - b);
+      if (list.length === 0) return;
+
+      scanDlSelected.disabled = true;
+      scanStatusEl.className = "status";
+
+      for (let i = 0; i < list.length; i++) {
+        const file = visibleFiles[list[i]];
+        scanStatusEl.textContent = `Đang gửi yêu cầu tải ${i + 1}/${list.length}: ${file.filename}...`;
+        const a = document.createElement("a");
+        a.href = buildMp4DownloadUrl(file);
+        a.setAttribute("download", file.filename);
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        if (i < list.length - 1) {
+          await new Promise(resolve => setTimeout(resolve, 450));
+        }
+      }
+
+      scanStatusEl.textContent = `Đã gửi yêu cầu tải ${list.length} video.`;
+      updateSelectionUi();
+    });
+
+    scanBtn.addEventListener("click", scanMp4);
+    scanUrlInput.addEventListener("keydown", e => { if (e.key === "Enter") scanMp4(); });
+  </script>
+</body>
+</html>
